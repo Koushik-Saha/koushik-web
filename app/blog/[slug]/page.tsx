@@ -10,6 +10,30 @@ import { getBlogPostBySlug } from '@/data/blogs';
 import { RESUME_DATA } from '@/data/resume';
 import { ArrowLeft, Calendar, Clock, User, Share2, Mail } from 'lucide-react';
 
+function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
+  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g);
+  return parts.map((part, i) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong key={`${keyPrefix}-${i}`} className="font-semibold text-zinc-900 dark:text-white">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return <em key={`${keyPrefix}-${i}`}>{part.slice(1, -1)}</em>;
+    }
+    return <React.Fragment key={`${keyPrefix}-${i}`}>{part}</React.Fragment>;
+  });
+}
+
+function parseTableRow(line: string): string[] {
+  return line
+    .trim()
+    .replace(/^\||\|$/g, '')
+    .split('|')
+    .map((cell) => cell.trim());
+}
 export default function SingleBlogPostPage() {
   const params = useParams();
   const slug = params?.slug as string;
@@ -90,25 +114,69 @@ export default function SingleBlogPostPage() {
           {/* Article Content Body */}
           <div className="prose dark:prose-invert max-w-none text-zinc-800 dark:text-zinc-200 space-y-4 leading-relaxed font-sans">
             {post.content.split('\n\n').map((paragraph, pIdx) => {
+              if (paragraph.startsWith('## ')) {
+                return (
+                  <h2 key={pIdx} className="text-2xl font-bold text-zinc-900 dark:text-white pt-6 pb-1 border-b border-zinc-100 dark:border-zinc-800">
+                    {renderInline(paragraph.replace('## ', ''), `h2-${pIdx}`)}
+                  </h2>
+                );
+              }
               if (paragraph.startsWith('### ')) {
                 return (
                   <h3 key={pIdx} className="text-xl font-bold text-zinc-900 dark:text-white pt-4 pb-1 border-b border-zinc-100 dark:border-zinc-800">
-                    {paragraph.replace('### ', '')}
+                    {renderInline(paragraph.replace('### ', ''), `h3-${pIdx}`)}
                   </h3>
                 );
+              }
+              if (paragraph.trimStart().startsWith('|')) {
+                const rows = paragraph
+                  .split('\n')
+                  .map((line) => line.trim())
+                  .filter((line) => line.startsWith('|'))
+                  .map(parseTableRow)
+                  .filter((cells) => !cells.every((cell) => /^:?-+:?$/.test(cell)));
+                if (rows.length > 1) {
+                  const [header, ...body] = rows;
+                  return (
+                    <div key={pIdx} className="overflow-x-auto">
+                      <table className="w-full text-sm border-collapse">
+                        <thead>
+                          <tr>
+                            {header.map((cell, cIdx) => (
+                              <th key={cIdx} className="border border-zinc-200 dark:border-zinc-800 px-3 py-2 text-left font-semibold text-zinc-900 dark:text-white bg-zinc-50 dark:bg-zinc-900">
+                                {renderInline(cell, `th-${pIdx}-${cIdx}`)}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {body.map((row, rIdx) => (
+                            <tr key={rIdx}>
+                              {row.map((cell, cIdx) => (
+                                <td key={cIdx} className="border border-zinc-200 dark:border-zinc-800 px-3 py-2 text-zinc-700 dark:text-zinc-300">
+                                  {renderInline(cell, `td-${pIdx}-${rIdx}-${cIdx}`)}
+                                </td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  );
+                }
               }
               if (paragraph.startsWith('1. ') || paragraph.startsWith('- ')) {
                 return (
                   <ul key={pIdx} className="list-disc pl-5 space-y-2 text-sm text-zinc-700 dark:text-zinc-300">
                     {paragraph.split('\n').map((line, lIdx) => (
-                      <li key={lIdx}>{line.replace(/^[0-9]\. |- /, '')}</li>
+                      <li key={lIdx}>{renderInline(line.replace(/^[0-9]\. |- /, ''), `li-${pIdx}-${lIdx}`)}</li>
                     ))}
                   </ul>
                 );
               }
               return (
                 <p key={pIdx} className="text-base text-zinc-700 dark:text-zinc-300">
-                  {paragraph}
+                  {renderInline(paragraph, `p-${pIdx}`)}
                 </p>
               );
             })}
